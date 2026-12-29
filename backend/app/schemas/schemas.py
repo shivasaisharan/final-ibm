@@ -1,6 +1,6 @@
 from typing import List, Optional, Any, Dict
 from datetime import datetime
-from pydantic import BaseModel, EmailStr, Field, ConfigDict, model_validator
+from pydantic import BaseModel, EmailStr, Field, ConfigDict, field_validator, model_validator
 
 # --- Auth & User Schemas ---
 class UserBase(BaseModel):
@@ -15,6 +15,11 @@ class UserCreateCandidate(BaseModel):
     full_name: str
     phone: Optional[str] = None
 
+    @field_validator("email", mode="before")
+    @classmethod
+    def normalize_email(cls, v: Any) -> Any:
+        return v.strip().lower() if isinstance(v, str) else v
+
 class UserCreateHR(BaseModel):
     email: EmailStr
     password: str = Field(..., min_length=6)
@@ -22,9 +27,19 @@ class UserCreateHR(BaseModel):
     organization_name: str
     phone: Optional[str] = None
 
+    @field_validator("email", mode="before")
+    @classmethod
+    def normalize_email(cls, v: Any) -> Any:
+        return v.strip().lower() if isinstance(v, str) else v
+
 class UserLogin(BaseModel):
     email: EmailStr
     password: str
+
+    @field_validator("email", mode="before")
+    @classmethod
+    def normalize_email(cls, v: Any) -> Any:
+        return v.strip().lower() if isinstance(v, str) else v
 
 class Token(BaseModel):
     access_token: str

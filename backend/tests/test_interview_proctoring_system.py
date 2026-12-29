@@ -142,9 +142,11 @@ def test_interview_proctoring_and_recording_pipeline(client):
     assert review_after.json()["proctoring_verdict"] == "cleared"
     assert "No unauthorized behavior" in review_after.json()["reviewer_notes"]
 
-    # 11. Test Camera Frame Verification (Black screen detection vs valid frame)
+    # 11. Test Camera Frame Verification (Black screen, background wall rejection, single person, multi-person)
+    import os
     import cv2
     import numpy as np
+    import ultralytics
 
     # A: Black frame
     black_img = np.zeros((100, 100, 3), dtype=np.uint8)
@@ -158,11 +160,25 @@ def test_interview_proctoring_and_recording_pipeline(client):
     assert verify_black.json()["valid"] is False
     assert verify_black.json()["is_black"] is True
 
-    # B: Valid illuminated frame
-    valid_img = np.full((300, 300, 3), 160, dtype=np.uint8)
-    # Add simple facial region contrast so skin/face detector triggers
-    cv2.circle(valid_img, (150, 150), 60, (200, 200, 200), -1)
-    _, valid_buf = cv2.imencode(".jpg", valid_img)
+    # B: Non-person background / textured wall or geometric object must NOT pass as a human face
+    wall_img = np.full((300, 300, 3), 160, dtype=np.uint8)
+    cv2.circle(wall_img, (150, 150), 60, (200, 200, 200), -1)
+    cv2.rectangle(wall_img, (20, 20), (100, 240), (90, 90, 90), 3)
+    _, wall_buf = cv2.imencode(".jpg", wall_img)
+    verify_wall = client.post(
+        f"/api/v1/interviews/{session_id}/verify-camera-frame",
+        files={"file": ("wall.jpg", io.BytesIO(wall_buf.tobytes()), "image/jpeg")},
+        headers=cand_headers
+    )
+    assert verify_wall.status_code == 200
+    assert verify_wall.json()["valid"] is False
+    assert verify_wall.json()["has_face"] is False
+
+    # C: Real single-person image must pass verification
+    zidane_path = os.path.join(os.path.dirname(ultralytics.__file__), "assets", "zidane.jpg")
+    zidane_full = cv2.imread(zidane_path)
+    single_person = zidane_full[:, : zidane_full.shape[1] // 2]
+    _, valid_buf = cv2.imencode(".jpg", single_person)
     verify_valid = client.post(
         f"/api/v1/interviews/{session_id}/verify-camera-frame",
         files={"file": ("frame.jpg", io.BytesIO(valid_buf.tobytes()), "image/jpeg")},
@@ -171,6 +187,17 @@ def test_interview_proctoring_and_recording_pipeline(client):
     assert verify_valid.status_code == 200
     assert verify_valid.json()["valid"] is True
     assert verify_valid.json()["has_face"] is True
+
+    # D: Multiple people in frame must trigger multiple_faces
+    _, multi_buf = cv2.imencode(".jpg", zidane_full)
+    verify_multi = client.post(
+        f"/api/v1/interviews/{session_id}/verify-camera-frame",
+        files={"file": ("multi.jpg", io.BytesIO(multi_buf.tobytes()), "image/jpeg")},
+        headers=cand_headers
+    )
+    assert verify_multi.status_code == 200
+    assert verify_multi.json()["valid"] is False
+    assert verify_multi.json()["classification"] == "multiple_faces"
 
     # 12. Test Chronological AI Video Analysis Trigger
     ai_analysis_res = client.post(

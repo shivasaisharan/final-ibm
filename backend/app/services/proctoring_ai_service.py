@@ -122,21 +122,43 @@ def verify_camera_frame_data(image_bytes: bytes) -> Dict[str, Any]:
                 "error": "Camera is covered by paper, tape, or an opaque flat object."
             }
 
-        # 3. Person & Face Detection via YOLOv8
+        # 3. Person & Face Detection via YOLOv8n (no permissive variance-only background fallback)
         model = get_yolo_model()
+        if model is None:
+            return {
+                "valid": False,
+                "has_face": False,
+                "is_black": False,
+                "is_frozen": False,
+                "brightness": round(brightness, 2),
+                "confidence": 0.0,
+                "face_count": 0,
+                "is_obstructed": False,
+                "obstruction_type": None,
+                "classification": "technical_issue",
+                "std_dev": round(std_dev, 2),
+                "alert_message": "Vision Model Unavailable – Unable to verify candidate camera feed automatically.",
+                "event_type": "technical_issue",
+                "severity": "low",
+                "error": "Proctoring vision model is unavailable."
+            }
+
+        results = model(img, verbose=False)
+        boxes = results[0].boxes
         person_count = 0
         peak_confidence = 0.0
+        borderline_confidence = 0.0
 
-        if model:
-            results = model(img, verbose=False)
-            boxes = results[0].boxes
-            for box in boxes:
-                cls_id = int(box.cls[0])
-                conf = float(box.conf[0])
-                # Class 0 in COCO is 'person'
-                if cls_id == 0 and conf >= 0.38:
+        for box in boxes:
+            cls_id = int(box.cls[0])
+            conf = float(box.conf[0])
+            # Class 0 in COCO is 'person'
+            if cls_id == 0:
+                if conf >= 0.42:
                     person_count += 1
                     peak_confidence = max(peak_confidence, conf)
+                elif conf >= 0.25:
+                    borderline_confidence = max(borderline_confidence, conf)
 
         # 4. Multiple Faces / Persons Detection
         if person_count > 1:
@@ -158,19 +180,29 @@ def verify_camera_frame_data(image_bytes: bytes) -> Dict[str, Any]:
                 "error": f"Multiple individuals detected in camera view ({person_count} persons visible)."
             }
 
-        # 5. Fallback ROI check if YOLO missed the person due to angle/lighting
-        has_face_or_person = (person_count == 1)
-        if not has_face_or_person:
-            h, w = gray.shape
-            center_roi = gray[int(h*0.2):int(h*0.8), int(w*0.2):int(w*0.8)]
-            if np.std(center_roi) > 18.0 and brightness > 25.0:
-                has_face_or_person = True
-                peak_confidence = 0.72
-                person_count = 1
+        # 5. Severe Low Lighting Check (do not falsely accuse candidate of cheating in a dim room)
+        if person_count == 0 and brightness < 25.0:
+            return {
+                "valid": False,
+                "has_face": False,
+                "is_black": False,
+                "is_frozen": False,
+                "brightness": round(brightness, 2),
+                "confidence": round(borderline_confidence, 2),
+                "face_count": 0,
+                "is_obstructed": False,
+                "obstruction_type": "low_lighting",
+                "classification": "technical_issue",
+                "std_dev": round(std_dev, 2),
+                "alert_message": "Low Lighting Detected – Please turn on a light so your face is clearly visible.",
+                "event_type": "low_lighting",
+                "severity": "low",
+                "error": "Insufficient camera lighting to verify candidate presence."
+            }
 
-        # 6. Hand or Close Object Blocking Lens Check
-        # When an object or hand is directly on the lens, std_dev is low (< 14.0) with no face/person detected
-        if not has_face_or_person and std_dev < 14.0:
+        # 6. Hand or Close Object Blocking Lens Check (low edge sharpness + low contrast + no person)
+        laplacian_var = float(cv2.Laplacian(gray, cv2.CV_64F).var())
+        if person_count == 0 and std_dev < 16.0 and laplacian_var < 25.0:
             return {
                 "valid": False,
                 "has_face": False,
@@ -189,8 +221,28 @@ def verify_camera_frame_data(image_bytes: bytes) -> Dict[str, Any]:
                 "error": "Camera lens appears obstructed or blocked by hand or close object."
             }
 
-        # 7. Candidate Absence / Face Not Detected
-        if not has_face_or_person:
+        # 7. Insufficient Confidence / Uncertain Presence Check
+        if person_count == 0 and borderline_confidence >= 0.25:
+            return {
+                "valid": False,
+                "has_face": False,
+                "is_black": False,
+                "is_frozen": False,
+                "brightness": round(brightness, 2),
+                "confidence": round(borderline_confidence, 2),
+                "face_count": 0,
+                "is_obstructed": False,
+                "obstruction_type": None,
+                "classification": "uncertain_detection",
+                "std_dev": round(std_dev, 2),
+                "alert_message": "Face Verification Uncertain – Please sit clearly centered and facing the camera.",
+                "event_type": "uncertain_presence",
+                "severity": "low",
+                "error": "Detection confidence too low to confirm human presence."
+            }
+
+        # 8. Candidate Absence / Background Wall / Non-Person Object
+        if person_count == 0:
             return {
                 "valid": False,
                 "has_face": False,
@@ -206,17 +258,17 @@ def verify_camera_frame_data(image_bytes: bytes) -> Dict[str, Any]:
                 "alert_message": "Face Not Detected – Please stay centered in front of the camera and face the screen.",
                 "event_type": "face_not_detected",
                 "severity": "high",
-                "error": "No human face or candidate detected in camera preview. Please sit upright facing the camera."
+                "error": "No human face or person detected in camera preview. Please face the camera directly."
             }
 
-        # 8. Normal and Fully Valid
+        # 9. Normal and Fully Valid
         return {
             "valid": True,
             "has_face": True,
             "is_black": False,
             "is_frozen": False,
             "brightness": round(brightness, 2),
-            "confidence": round(peak_confidence or 0.90, 2),
+            "confidence": round(peak_confidence, 2),
             "face_count": 1,
             "is_obstructed": False,
             "obstruction_type": None,

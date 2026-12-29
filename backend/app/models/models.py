@@ -170,6 +170,7 @@ class ApplicationStatusHistory(Base):
     created_at = Column(DateTime, default=utc_now, nullable=False)
 
     application = relationship("Application", back_populates="status_history")
+    changed_by = relationship("User", foreign_keys=[changed_by_id])
 
 
 class ResumeAnalysisReport(Base):

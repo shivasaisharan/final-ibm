@@ -29,7 +29,11 @@ from app.services.ai_service import (
     generate_interview_questions, evaluate_single_answer, generate_final_interview_report
 )
 from app.services.notification_service import create_notification, record_user_activity, record_audit_log
-from app.services.stt_service import transcribe_audio_bytes
+from app.services.stt_service import (
+    transcribe_audio_bytes,
+    STTDecodeError,
+    STTUnavailableError,
+)
 from app.core.rubric import calculate_composite_rank_score
 
 router = APIRouter(prefix="/interviews", tags=["AI Interview Engine"])
@@ -222,6 +226,41 @@ def get_interview_session(
         current_question=current_q
     )
 
+def _validate_display_surface(surface: Optional[str]) -> None:
+    """Rejects non-monitor screen-share surfaces (tab or application window)."""
+    if surface == "browser":
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Chrome tab sharing is not allowed. Please select Entire Screen."
+        )
+    if surface == "window":
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Application window sharing is not allowed. Please select Entire Screen."
+        )
+    if surface is not None and surface != "monitor":
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Entire Screen sharing is required (displaySurface='monitor')."
+        )
+
+
+def _has_unresolved_screen_share_stop(db: Session, session_id: str) -> bool:
+    """Returns True if the latest screen-share lifecycle event is a stop without a subsequent resume/start."""
+    screen_events = (
+        db.query(InterviewProctoringEvent)
+        .filter(
+            InterviewProctoringEvent.session_id == session_id,
+            InterviewProctoringEvent.event_type.in_(["screen_share_started", "screen_share_stopped", "screen_share_resumed"])
+        )
+        .order_by(InterviewProctoringEvent.occurred_at.desc())
+        .all()
+    )
+    if not screen_events:
+        return False
+    return screen_events[0].event_type == "screen_share_stopped"
+
+
 @router.post("/answer")
 def submit_interview_answer(
     answer_in: InterviewAnswerSubmit,
@@ -242,6 +281,22 @@ def submit_interview_answer(
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Interview session is no longer active or has been terminated for security review."
+        )
+
+    consent = db.query(InterviewPermissionConsent).filter(
+        InterviewPermissionConsent.session_id == session.id
+    ).first()
+    if consent:
+        surface = (consent.browser_info or {}).get("displaySurface") or (consent.browser_info or {}).get("display_surface")
+        if not consent.screen_share_granted or surface in ["browser", "window"]:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Entire Screen sharing verification is required before submitting answers."
+            )
+    if _has_unresolved_screen_share_stop(db, session.id):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Screen sharing was interrupted. Your interview has been paused until Entire Screen sharing is restored."
         )
 
     question = db.query(InterviewQuestion).filter(
@@ -448,7 +503,10 @@ async def transcribe_interview_audio(
     """
     audio_bytes = await file.read()
     if not audio_bytes:
-        return {"transcript": ""}
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Uploaded audio file is empty."
+        )
 
     suffix = ".webm"
     if file.filename:
@@ -456,7 +514,18 @@ async def transcribe_interview_audio(
         if ext:
             suffix = ext.lower()
 
-    text = transcribe_audio_bytes(audio_bytes, file_suffix=suffix)
+    try:
+        text = transcribe_audio_bytes(audio_bytes, file_suffix=suffix)
+    except STTDecodeError as e:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=str(e)
+        )
+    except STTUnavailableError as e:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=str(e)
+        )
 
     # Archive audio recording to Supabase Storage if enabled
     audio_storage_path = None
@@ -678,6 +747,90 @@ def record_interview_violation(
         "message": "Violation recorded." if not is_terminated else "Session terminated and flagged for HR review."
     }
 
+@router.post("/{session_id}/enter-secure-mode")
+def enter_secure_mode(
+    session_id: str,
+    candidate: User = Depends(require_candidate),
+    db: Session = Depends(get_db)
+):
+    """
+    Strict backend interview-start authorization gate:
+    Verifies camera passed AI face check, microphone granted, Entire Screen
+    (displaySurface='monitor') verified, and explicit recording/fullscreen consent recorded.
+    Rejects bypassed or partial pre-flight attempts with HTTP 403.
+    """
+    session = db.query(InterviewSession).filter(
+        InterviewSession.id == session_id,
+        InterviewSession.candidate_id == candidate.id
+    ).first()
+    if not session:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Interview session not found")
+    if session.status in ["completed", "terminated_flagged"]:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Interview session is already completed or terminated."
+        )
+
+    consent = db.query(InterviewPermissionConsent).filter(
+        InterviewPermissionConsent.session_id == session.id
+    ).first()
+    if not consent:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Pre-flight hardware verification and recording consent have not been completed."
+        )
+
+    if not (
+        consent.webcam_granted
+        and consent.microphone_granted
+        and consent.screen_share_granted
+        and consent.recording_consent_agreed
+        and consent.fullscreen_consent_agreed
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="All hardware checks (Webcam, Microphone, Entire Screen, Fullscreen, and Consent) must be verified before starting."
+        )
+
+    surface = (consent.browser_info or {}).get("displaySurface") or (consent.browser_info or {}).get("display_surface")
+    if surface != "monitor":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Full-screen sharing (Entire Screen / displaySurface='monitor') is mandatory before starting the interview."
+        )
+
+    cam_ok = (
+        db.query(CameraVerificationLog)
+        .filter(
+            CameraVerificationLog.session_id == session.id,
+            CameraVerificationLog.status == "passed",
+            CameraVerificationLog.has_face_detected == True,
+            CameraVerificationLog.is_black_screen == False,
+        )
+        .first()
+    )
+    if not cam_ok:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Valid webcam feed with confirmed face detection is required before entering the interview."
+        )
+
+    if _has_unresolved_screen_share_stop(db, session.id):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Screen sharing was interrupted. Re-verify Entire Screen sharing before entering."
+        )
+
+    session.is_secure_mode = True
+    db.commit()
+    return {
+        "authorized": True,
+        "session_id": session.id,
+        "display_surface": "monitor",
+        "is_secure_mode": True,
+    }
+
+
 @router.post("/{session_id}/resume-secure-mode")
 def resume_secure_mode(
     session_id: str,
@@ -693,6 +846,12 @@ def resume_secure_mode(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Session not found")
     if session.status == "terminated_flagged":
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Cannot resume terminated interview.")
+
+    if _has_unresolved_screen_share_stop(db, session.id):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Screen sharing was interrupted. Reconnect Entire Screen sharing before resuming."
+        )
 
     session.is_secure_mode = True
     db.commit()
@@ -783,6 +942,22 @@ def record_interview_consent(
     if not session:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Interview session not found")
 
+    if not (
+        consent_req.webcam_granted
+        and consent_req.microphone_granted
+        and consent_req.screen_share_granted
+        and consent_req.recording_consent_agreed
+        and consent_req.fullscreen_consent_agreed
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="All hardware permissions (webcam, microphone, entire screen sharing) and recording consent must be granted."
+        )
+
+    browser_info = dict(consent_req.browser_info or {})
+    surface = browser_info.get("displaySurface") or browser_info.get("display_surface")
+    _validate_display_surface(surface)
+
     consent = db.query(InterviewPermissionConsent).filter(
         InterviewPermissionConsent.session_id == session.id
     ).first()
@@ -796,7 +971,7 @@ def record_interview_consent(
             screen_share_granted=consent_req.screen_share_granted,
             recording_consent_agreed=consent_req.recording_consent_agreed,
             fullscreen_consent_agreed=consent_req.fullscreen_consent_agreed,
-            browser_info=consent_req.browser_info or {}
+            browser_info=browser_info
         )
         db.add(consent)
     else:
@@ -805,8 +980,8 @@ def record_interview_consent(
         consent.screen_share_granted = consent_req.screen_share_granted
         consent.recording_consent_agreed = consent_req.recording_consent_agreed
         consent.fullscreen_consent_agreed = consent_req.fullscreen_consent_agreed
-        if consent_req.browser_info:
-            consent.browser_info = consent_req.browser_info
+        if browser_info:
+            consent.browser_info = browser_info
 
     # Log initial proctoring verification event
     _record_proctoring_event(
@@ -815,9 +990,9 @@ def record_interview_consent(
         candidate_id=candidate.id,
         event_type="consent_granted",
         severity="info",
-        description="Candidate accepted proctoring terms and verified hardware permissions (camera, microphone, display capture).",
+        description="Candidate accepted proctoring terms and verified hardware permissions (camera, microphone, entire-screen display capture).",
         timestamp_offset_seconds=0.0,
-        metadata_json={"browser_info": consent_req.browser_info or {}}
+        metadata_json={"browser_info": browser_info, "displaySurface": surface}
     )
 
     db.commit()
@@ -842,6 +1017,12 @@ def log_proctoring_event(
 
     # Check for existing incident session for deduplication
     metadata_in = dict(event_in.metadata or {})
+
+    # Enforce monitor-only display surface for screen sharing events
+    if event_in.event_type in ["screen_share_started", "screen_share_resumed"]:
+        surface = metadata_in.get("displaySurface") or metadata_in.get("display_surface")
+        _validate_display_surface(surface)
+
     incident_id = metadata_in.get("incident_id")
     if incident_id:
         existing_event = None
@@ -904,8 +1085,34 @@ def log_proctoring_event(
 
     if event_in.event_type in ["screen_share_stopped", "webcam_disconnected"]:
         meta.total_disconnections += 1
+        session.is_secure_mode = False
     elif event_in.event_type == "fullscreen_exited":
         meta.total_fullscreen_exits += 1
+
+    if event_in.event_type == "screen_share_stopped":
+        app_obj = session.application
+        if app_obj and app_obj.job:
+            try:
+                record_user_activity(
+                    db=db,
+                    user_id=session.candidate_id,
+                    event_type="screen_share_stopped",
+                    resource_type="interview_session",
+                    resource_id=session.id,
+                    description=f"Screen sharing interrupted during interview for '{app_obj.job.title}'.",
+                    metadata_json=metadata_in
+                )
+            except Exception:
+                pass
+    elif event_in.event_type == "screen_share_resumed":
+        consent_rec = db.query(InterviewPermissionConsent).filter(
+            InterviewPermissionConsent.session_id == session.id
+        ).first()
+        if consent_rec:
+            binfo = dict(consent_rec.browser_info or {})
+            binfo["displaySurface"] = "monitor"
+            consent_rec.browser_info = binfo
+            consent_rec.screen_share_granted = True
 
     db.commit()
     db.refresh(event)
@@ -1234,6 +1441,16 @@ def get_interview_proctoring_review(
     total_disconnections = (meta.total_disconnections if meta else 0) + sum(1 for e in events if "disconnect" in e.event_type or "stopped" in e.event_type)
     total_technical_issues = sum(1 for e in events if e.review_status == "technical_issue" or (e.metadata_json and e.metadata_json.get("classification") == "technical_issue"))
 
+    screen_started_events = [e for e in events if e.event_type == "screen_share_started"]
+    screen_stopped_events = [e for e in events if e.event_type == "screen_share_stopped"]
+    screen_resumed_events = [e for e in events if e.event_type == "screen_share_resumed"]
+    consent_surface = (consent.browser_info or {}).get("displaySurface") if consent and consent.browser_info else None
+    screen_share_verified = bool(
+        consent and consent.screen_share_granted and (
+            consent_surface == "monitor" or len(screen_started_events) > 0
+        )
+    )
+
     return InterviewProctoringReviewOut(
         session_id=session.id,
         candidate_id=session.candidate_id,
@@ -1258,11 +1475,18 @@ def get_interview_proctoring_review(
         ai_video_analysis=AIVideoAnalysisOut.model_validate(ai_analysis) if ai_analysis else None,
         summary={
             "total_disconnections": total_disconnections,
+            "total_interruptions": max(total_disconnections, len(screen_stopped_events)) + session.violation_count,
             "total_camera_obstructions": total_camera_obstructions,
             "total_face_absence": total_face_absence,
             "total_multiple_faces": total_multiple_faces,
             "total_technical_issues": total_technical_issues,
             "total_fullscreen_exits": meta.total_fullscreen_exits if meta else 0,
+            "screen_share_verified": screen_share_verified,
+            "screen_share_surface": consent_surface or ("monitor" if screen_started_events else None),
+            "screen_share_started_at": screen_started_events[0].occurred_at.isoformat() if screen_started_events else None,
+            "screen_share_stopped_at": screen_stopped_events[-1].occurred_at.isoformat() if screen_stopped_events else None,
+            "screen_share_interruptions": len(screen_stopped_events),
+            "screen_share_resumptions": len(screen_resumed_events),
             "total_events": len(events),
             "recording_count": len(recordings),
             "video_duration_seconds": meta.total_recording_duration_seconds if meta else 0.0,

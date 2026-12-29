@@ -1,11 +1,11 @@
 import React, { useState, useEffect, useRef } from 'react';
 import {
-  Play, Pause, Volume2, VolumeX, Maximize, RotateCcw,
+  Play, Pause, Volume2, VolumeX, Maximize,
   Download, ShieldAlert, ShieldCheck, AlertTriangle, Monitor,
   Camera, Mic, Video, Clock, CheckCircle2, XCircle, FileVideo,
-  ChevronRight, RefreshCw, Sparkles, UserCheck, AlertOctagon,
+  RefreshCw, Sparkles, UserCheck, AlertOctagon,
   Smartphone, Users, UserX, EyeOff, Rewind, FastForward,
-  Image as ImageIcon, HelpCircle, Check, Tag
+  Image as ImageIcon, Check, Tag
 } from 'lucide-react';
 import api from '../services/api';
 
@@ -24,7 +24,8 @@ export default function HrProctoringReviewPlayer({ sessionId, candidateName }) {
   const [volume, setVolume] = useState(1);
   const [isMuted, setIsMuted] = useState(false);
   const [playbackSpeed, setPlaybackSpeed] = useState(1);
-  const [selectedRecordingIndex, setSelectedRecordingIndex] = useState(0);
+  const [selectedRecordingIndex] = useState(0);
+  const [reloadNonce, setReloadNonce] = useState(0);
 
   // AI Video Analysis State
   const [analyzingVideo, setAnalyzingVideo] = useState(false);
@@ -48,34 +49,42 @@ export default function HrProctoringReviewPlayer({ sessionId, candidateName }) {
   const [submittingVerdict, setSubmittingVerdict] = useState(false);
   const [verdictMessage, setVerdictMessage] = useState('');
 
-  const fetchReview = async () => {
-    try {
-      setLoading(true);
-      setError('');
-      const res = await api.get(`/interviews/${sessionId}/proctoring-review`);
-      setReviewData(res.data);
-      if (res.data.proctoring_verdict && res.data.proctoring_verdict !== 'pending') {
-        setVerdict(res.data.proctoring_verdict);
-      }
-      if (res.data.reviewer_notes) {
-        setReviewerNotes(res.data.reviewer_notes);
-      }
-      if (res.data.ai_video_analysis) {
-        setAnalysisStatus(res.data.ai_video_analysis);
-      }
-    } catch (err) {
-      console.error("Failed to load proctoring review:", err);
-      setError(err.response?.data?.detail || 'Failed to load video recording and proctoring events.');
-    } finally {
-      setLoading(false);
-    }
-  };
-
   useEffect(() => {
-    if (sessionId) {
-      fetchReview();
-    }
-  }, [sessionId]);
+    if (!sessionId) return;
+    let active = true;
+    const loadReview = async () => {
+      try {
+        setLoading(true);
+        setError('');
+        const res = await api.get(`/interviews/${sessionId}/proctoring-review`);
+        if (!active) return;
+        const payload = res.data;
+        setReviewData(payload);
+        const pv = payload?.proctoring_verdict;
+        if (pv && pv !== 'pending') {
+          setVerdict(pv);
+        }
+        if (payload?.reviewer_notes) {
+          setReviewerNotes(payload.reviewer_notes);
+        }
+        if (payload?.ai_video_analysis) {
+          setAnalysisStatus(payload.ai_video_analysis);
+        }
+      } catch (err) {
+        if (!active) return;
+        console.error("Failed to load proctoring review:", err);
+        setError(err.response?.data?.detail || 'Failed to load video recording and proctoring events.');
+      } finally {
+        if (active) {
+          setLoading(false);
+        }
+      }
+    };
+    void loadReview();
+    return () => {
+      active = false;
+    };
+  }, [sessionId, reloadNonce]);
 
   const activeRecording = reviewData?.recordings?.[selectedRecordingIndex] || reviewData?.recordings?.[0];
 
@@ -111,7 +120,7 @@ export default function HrProctoringReviewPlayer({ sessionId, candidateName }) {
     videoRef.current.currentTime = Math.max(0, seconds);
     setCurrentTime(seconds);
     if (!isPlaying) {
-      videoRef.current.play().catch(() => {});
+      videoRef.current.play().catch(() => { });
     }
   };
 
@@ -168,7 +177,7 @@ export default function HrProctoringReviewPlayer({ sessionId, candidateName }) {
     try {
       const res = await api.post(`/interviews/${sessionId}/ai-video-analysis`);
       setAnalysisStatus(res.data);
-      await fetchReview();
+      setReloadNonce(prev => prev + 1);
     } catch (err) {
       alert(err.response?.data?.detail || 'Failed to start AI video analysis.');
     } finally {
@@ -243,7 +252,7 @@ export default function HrProctoringReviewPlayer({ sessionId, candidateName }) {
         <p className="text-xs text-slate-400">{error || 'No interview session or recording found.'}</p>
         <button
           type="button"
-          onClick={fetchReview}
+          onClick={() => setReloadNonce((n) => n + 1)}
           className="px-3 py-1 bg-slate-800 text-xs text-slate-200 rounded-lg border border-slate-700 hover:bg-slate-700"
         >
           Retry
@@ -279,8 +288,6 @@ export default function HrProctoringReviewPlayer({ sessionId, candidateName }) {
   });
 
   const highPriorityCount = events.filter(e => e.severity === 'critical' || e.severity === 'high').length;
-  const reviewedCount = events.filter(e => e.review_status && e.review_status !== 'unreviewed').length;
-  const unreviewedCount = events.length - reviewedCount;
   const cameraObstructionCount = reviewData.summary?.total_camera_obstructions ?? events.filter(e => ['camera_obstructed', 'paper_covered', 'black_screen'].includes(e.event_type) || e.metadata_json?.classification === 'camera_obstructed').length;
   const faceAbsenceCount = reviewData.summary?.total_face_absence ?? events.filter(e => ['face_not_detected', 'candidate_absence', 'candidate_absent'].includes(e.event_type) || e.metadata_json?.classification === 'face_not_detected').length;
   const multipleFacesCount = reviewData.summary?.total_multiple_faces ?? events.filter(e => ['multiple_faces_detected', 'multiple_persons_detected', 'multiple_persons'].includes(e.event_type) || e.metadata_json?.classification === 'multiple_faces').length;
@@ -310,6 +317,7 @@ export default function HrProctoringReviewPlayer({ sessionId, candidateName }) {
       case 'microphone_disconnected':
       case 'microphone_reconnected':
         return <Mic className="w-4 h-4 text-rose-400" />;
+      case 'screen_share_started':
       case 'screen_share_stopped':
       case 'screen_share_resumed':
       case 'fullscreen_exit':
@@ -344,15 +352,14 @@ export default function HrProctoringReviewPlayer({ sessionId, candidateName }) {
 
           {/* AI Integrity Status + Re-Run Action Button */}
           <div className="flex flex-wrap items-center gap-2">
-            <div className={`px-3 py-1.5 rounded-xl text-xs font-bold border flex items-center gap-1.5 ${
-              reviewData.proctoring_verdict === 'cleared'
+            <div className={`px-3 py-1.5 rounded-xl text-xs font-bold border flex items-center gap-1.5 ${reviewData.proctoring_verdict === 'cleared'
                 ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
                 : reviewData.proctoring_verdict === 'suspicious'
-                ? 'bg-amber-500/10 text-amber-400 border-amber-500/20'
-                : reviewData.proctoring_verdict === 'flagged_violation'
-                ? 'bg-rose-500/10 text-rose-400 border-rose-500/20'
-                : 'bg-slate-800 text-slate-300 border-slate-700'
-            }`}>
+                  ? 'bg-amber-500/10 text-amber-400 border-amber-500/20'
+                  : reviewData.proctoring_verdict === 'flagged_violation'
+                    ? 'bg-rose-500/10 text-rose-400 border-rose-500/20'
+                    : 'bg-slate-800 text-slate-300 border-slate-700'
+              }`}>
               {reviewData.proctoring_verdict === 'cleared' ? (
                 <ShieldCheck className="w-4 h-4" />
               ) : reviewData.proctoring_verdict === 'flagged_violation' ? (
@@ -390,10 +397,9 @@ export default function HrProctoringReviewPlayer({ sessionId, candidateName }) {
         {aiAnalysis && (
           <div className="p-3 rounded-2xl bg-slate-900/90 border border-indigo-500/30 flex flex-wrap items-center justify-between gap-3 text-xs">
             <div className="flex items-center gap-2">
-              <span className={`w-2 h-2 rounded-full ${
-                aiAnalysis.integrity_status === 'no_significant_indicators' ? 'bg-emerald-400' :
-                aiAnalysis.integrity_status === 'suspicious_activity' ? 'bg-amber-400' : 'bg-rose-400'
-              }`} />
+              <span className={`w-2 h-2 rounded-full ${aiAnalysis.integrity_status === 'no_significant_indicators' ? 'bg-emerald-400' :
+                  aiAnalysis.integrity_status === 'suspicious_activity' ? 'bg-amber-400' : 'bg-rose-400'
+                }`} />
               <span className="font-semibold text-slate-200">
                 AI Vision Status: <span className="capitalize text-indigo-300 font-bold">{aiAnalysis.integrity_status?.replace(/_/g, ' ')}</span>
               </span>
@@ -463,36 +469,76 @@ export default function HrProctoringReviewPlayer({ sessionId, candidateName }) {
             Pre-Flight Hardware Verifications:
           </span>
           <div className="flex flex-wrap items-center gap-2">
-            <span className={`px-2.5 py-1 rounded-lg font-semibold flex items-center gap-1 border ${
-              consent.webcam_granted ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20' : 'bg-rose-500/10 text-rose-400 border-rose-500/20'
-            }`}>
+            <span className={`px-2.5 py-1 rounded-lg font-semibold flex items-center gap-1 border ${consent.webcam_granted ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20' : 'bg-rose-500/10 text-rose-400 border-rose-500/20'
+              }`}>
               <Camera className="w-3.5 h-3.5" />
               <span>Camera {consent.webcam_granted ? 'Verified (Face Confirmed)' : 'Missing'}</span>
             </span>
 
-            <span className={`px-2.5 py-1 rounded-lg font-semibold flex items-center gap-1 border ${
-              consent.microphone_granted ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20' : 'bg-rose-500/10 text-rose-400 border-rose-500/20'
-            }`}>
+            <span className={`px-2.5 py-1 rounded-lg font-semibold flex items-center gap-1 border ${consent.microphone_granted ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20' : 'bg-rose-500/10 text-rose-400 border-rose-500/20'
+              }`}>
               <Mic className="w-3.5 h-3.5" />
               <span>Mic {consent.microphone_granted ? 'Verified' : 'Missing'}</span>
             </span>
 
-            <span className={`px-2.5 py-1 rounded-lg font-semibold flex items-center gap-1 border ${
-              consent.screen_share_granted ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20' : 'bg-rose-500/10 text-rose-400 border-rose-500/20'
-            }`}>
+            <span className={`px-2.5 py-1 rounded-lg font-semibold flex items-center gap-1 border ${(reviewData.summary?.screen_share_verified ?? (consent.screen_share_granted && consent.browser_info?.displaySurface === 'monitor'))
+                ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
+                : 'bg-rose-500/10 text-rose-400 border-rose-500/20'
+              }`}>
               <Monitor className="w-3.5 h-3.5" />
-              <span>Entire Screen {consent.screen_share_granted ? 'Verified' : 'Missing'}</span>
+              <span>
+                Entire Screen {
+                  (reviewData.summary?.screen_share_verified ?? (consent.screen_share_granted && consent.browser_info?.displaySurface === 'monitor'))
+                    ? `(${reviewData.summary?.screen_share_surface || consent.browser_info?.displaySurface || 'monitor'}) Verified`
+                    : 'Not Verified'
+                }
+              </span>
             </span>
 
-            <span className={`px-2.5 py-1 rounded-lg font-semibold flex items-center gap-1 border ${
-              consent.recording_consent_agreed ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20' : 'bg-rose-500/10 text-rose-400 border-rose-500/20'
-            }`}>
+            <span className={`px-2.5 py-1 rounded-lg font-semibold flex items-center gap-1 border ${consent.recording_consent_agreed ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20' : 'bg-rose-500/10 text-rose-400 border-rose-500/20'
+              }`}>
               <ShieldCheck className="w-3.5 h-3.5" />
               <span>Proctoring Consent Signed</span>
             </span>
           </div>
         </div>
       )}
+
+      {/* =====================================================================
+          2B. SCREEN-SHARING TELEMETRY & CANDIDATE SECURITY ALERTS
+      ====================================================================== */}
+      <div className="p-4 rounded-2xl bg-slate-950 border border-slate-800 grid grid-cols-2 sm:grid-cols-5 gap-3 text-xs">
+        <div>
+          <span className="text-[10px] text-slate-500 uppercase font-bold block">Screen Share Status</span>
+          <span className={`font-bold ${reviewData.summary?.screen_share_verified ? 'text-emerald-400' : 'text-rose-400'}`}>
+            {reviewData.summary?.screen_share_verified ? `Entire Screen (${reviewData.summary?.screen_share_surface || 'monitor'})` : 'Unverified / Missing'}
+          </span>
+        </div>
+        <div>
+          <span className="text-[10px] text-slate-500 uppercase font-bold block">Screen Share Started</span>
+          <span className="font-mono text-slate-200 text-[11px]">
+            {reviewData.summary?.screen_share_started_at ? new Date(reviewData.summary.screen_share_started_at).toLocaleTimeString() : '—'}
+          </span>
+        </div>
+        <div>
+          <span className="text-[10px] text-slate-500 uppercase font-bold block">Last Stop / Interrupt</span>
+          <span className="font-mono text-amber-300 text-[11px]">
+            {reviewData.summary?.screen_share_stopped_at ? new Date(reviewData.summary.screen_share_stopped_at).toLocaleTimeString() : 'None'}
+          </span>
+        </div>
+        <div>
+          <span className="text-[10px] text-slate-500 uppercase font-bold block">Total Interruptions</span>
+          <span className={`font-bold ${(reviewData.summary?.total_interruptions || 0) > 0 ? 'text-amber-400' : 'text-emerald-400'}`}>
+            {reviewData.summary?.total_interruptions ?? disconnectionCount} ({reviewData.summary?.screen_share_interruptions ?? 0} screen)
+          </span>
+        </div>
+        <div>
+          <span className="text-[10px] text-slate-500 uppercase font-bold block">Security Alerts / Strikes</span>
+          <span className={`font-bold ${(reviewData.total_violations || highPriorityCount) > 0 ? 'text-rose-400' : 'text-emerald-400'}`}>
+            {reviewData.total_violations || 0} strikes • {highPriorityCount} alerts
+          </span>
+        </div>
+      </div>
 
       {/* =====================================================================
           3. FULL RECORDING PLAYER & INTERACTIVE PROCTORING TIMELINE GRID
@@ -605,11 +651,10 @@ export default function HrProctoringReviewPlayer({ sessionId, candidateName }) {
                           key={s}
                           type="button"
                           onClick={() => changeSpeed(s)}
-                          className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
-                            playbackSpeed === s
+                          className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${playbackSpeed === s
                               ? 'bg-brand-600 text-white'
                               : 'bg-slate-800 text-slate-400 hover:text-white'
-                          }`}
+                            }`}
                         >
                           {s}x
                         </button>
@@ -691,11 +736,10 @@ export default function HrProctoringReviewPlayer({ sessionId, candidateName }) {
                   key={tab.id}
                   type="button"
                   onClick={() => setEventFilter(tab.id)}
-                  className={`px-2.5 py-1 rounded-xl text-[10px] font-bold transition-colors ${
-                    eventFilter === tab.id
+                  className={`px-2.5 py-1 rounded-xl text-[10px] font-bold transition-colors ${eventFilter === tab.id
                       ? 'bg-indigo-600 text-white shadow-sm'
                       : 'bg-slate-900 text-slate-400 hover:bg-slate-800'
-                  }`}
+                    }`}
                 >
                   {tab.label}
                 </button>
@@ -716,13 +760,12 @@ export default function HrProctoringReviewPlayer({ sessionId, candidateName }) {
                   <div
                     key={ev.id}
                     onClick={() => seekToTime(ev.timestamp_offset_seconds)}
-                    className={`p-3 rounded-2xl border text-xs cursor-pointer transition-all hover:border-indigo-500/60 ${
-                      isNearCurrent
+                    className={`p-3 rounded-2xl border text-xs cursor-pointer transition-all hover:border-indigo-500/60 ${isNearCurrent
                         ? 'bg-indigo-950/40 border-indigo-500/80 shadow-md shadow-indigo-950/50'
                         : ev.is_security_violation
-                        ? 'bg-rose-950/20 border-rose-900/40 hover:bg-rose-950/30'
-                        : 'bg-slate-900/60 border-slate-800/80 hover:bg-slate-900'
-                    }`}
+                          ? 'bg-rose-950/20 border-rose-900/40 hover:bg-rose-950/30'
+                          : 'bg-slate-900/60 border-slate-800/80 hover:bg-slate-900'
+                      }`}
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div className="space-y-1 flex-1">
@@ -868,11 +911,10 @@ export default function HrProctoringReviewPlayer({ sessionId, candidateName }) {
                 ].map(opt => (
                   <label
                     key={opt.id}
-                    className={`p-2.5 rounded-xl border block cursor-pointer transition text-xs ${
-                      eventReviewStatus === opt.id
+                    className={`p-2.5 rounded-xl border block cursor-pointer transition text-xs ${eventReviewStatus === opt.id
                         ? 'bg-indigo-600/15 border-indigo-500 text-indigo-200'
                         : 'bg-slate-800/40 border-slate-700/60 text-slate-300 hover:bg-slate-800'
-                    }`}
+                      }`}
                   >
                     <div className="flex items-center justify-between">
                       <div className="flex items-center gap-2">
@@ -1013,15 +1055,14 @@ export default function HrProctoringReviewPlayer({ sessionId, candidateName }) {
             ].map(v => (
               <label
                 key={v.id}
-                className={`p-3.5 rounded-2xl border cursor-pointer transition-all space-y-1 block ${
-                  verdict === v.id
+                className={`p-3.5 rounded-2xl border cursor-pointer transition-all space-y-1 block ${verdict === v.id
                     ? v.color === 'emerald'
                       ? 'bg-emerald-500/10 border-emerald-500/80 text-emerald-300'
                       : v.color === 'amber'
-                      ? 'bg-amber-500/10 border-amber-500/80 text-amber-300'
-                      : 'bg-rose-500/10 border-rose-500/80 text-rose-300'
+                        ? 'bg-amber-500/10 border-amber-500/80 text-amber-300'
+                        : 'bg-rose-500/10 border-rose-500/80 text-rose-300'
                     : 'bg-slate-900/60 border-slate-800 text-slate-400 hover:bg-slate-900'
-                }`}
+                  }`}
               >
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
