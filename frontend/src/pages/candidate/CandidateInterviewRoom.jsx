@@ -1689,8 +1689,8 @@ export default function CandidateInterviewRoom() {
 
   if (loading) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-slate-900 text-white">
-        <div className="flex flex-col items-center gap-3">
+      <div className="min-h-dvh-screen flex items-center justify-center bg-slate-900 text-white px-4">
+        <div className="flex flex-col items-center gap-3 text-center">
           <Loader2 className="w-8 h-8 animate-spin text-brand-500" />
           <span className="text-sm font-semibold tracking-wide text-slate-300">Initializing End-to-End Interview Room...</span>
         </div>
@@ -1705,14 +1705,17 @@ export default function CandidateInterviewRoom() {
   };
 
   const allChecksPassed = cameraVerified && micVerified && screenVerified && consentAgreed;
+  const supportsDisplayMedia =
+    typeof navigator !== 'undefined' &&
+    Boolean(navigator.mediaDevices && typeof navigator.mediaDevices.getDisplayMedia === 'function');
 
   // =========================================================================
   // VIEW 1: SECURE INTERVIEW INSTRUCTIONS SCREEN (PRE-ENTRY)
   // =========================================================================
   if (!hasStartedSecureMode && !isTerminated) {
     return (
-      <div className="min-h-screen bg-slate-950 text-slate-100 flex items-center justify-center p-4 sm:p-6">
-        <div className="max-w-3xl w-full bg-slate-900 border border-slate-800 rounded-3xl p-6 sm:p-10 shadow-2xl space-y-6">
+      <div className="min-h-dvh-screen bg-slate-950 text-slate-100 flex items-center justify-center p-4 sm:p-6 safe-top safe-pb-6">
+        <div className="max-w-3xl w-full bg-slate-900 border border-slate-800 rounded-3xl p-5 sm:p-10 shadow-2xl space-y-6">
           {/* Header */}
           <div className="text-center space-y-2">
             <div className="inline-flex p-3 rounded-2xl bg-brand-500/10 text-brand-400 border border-brand-500/20 mb-1">
@@ -1842,7 +1845,7 @@ export default function CandidateInterviewRoom() {
                 type="button"
                 onClick={() => handleVerifyWebcam()}
                 disabled={checkingCamera}
-                className="w-full py-2 bg-slate-800 hover:bg-slate-700 text-white rounded-xl text-xs font-bold border border-slate-700 flex items-center justify-center gap-2 transition-colors disabled:opacity-50"
+                className="w-full min-h-[44px] py-2 bg-slate-800 hover:bg-slate-700 text-white rounded-xl text-xs font-bold border border-slate-700 flex items-center justify-center gap-2 transition-colors disabled:opacity-50"
               >
                 {checkingCamera ? <Loader2 className="w-3.5 h-3.5 animate-spin text-brand-400" /> : <Camera className="w-3.5 h-3.5 text-brand-400" />}
                 <span>{checkingCamera ? 'Testing Camera...' : cameraVerified ? 'Re-test Camera' : cameraError ? 'Retry Camera' : 'Allow & Preview Camera'}</span>
@@ -1934,7 +1937,7 @@ export default function CandidateInterviewRoom() {
                 type="button"
                 onClick={() => handleVerifyMicrophone()}
                 disabled={checkingMic}
-                className="w-full py-2 bg-slate-800 hover:bg-slate-700 text-white rounded-xl text-xs font-bold border border-slate-700 flex items-center justify-center gap-2 transition-colors disabled:opacity-50"
+                className="w-full min-h-[44px] py-2 bg-slate-800 hover:bg-slate-700 text-white rounded-xl text-xs font-bold border border-slate-700 flex items-center justify-center gap-2 transition-colors disabled:opacity-50"
               >
                 {checkingMic ? <Loader2 className="w-3.5 h-3.5 animate-spin text-emerald-400" /> : <Mic className="w-3.5 h-3.5 text-emerald-400" />}
                 <span>{checkingMic ? 'Testing Mic...' : micVerified ? 'Re-test Microphone' : micError ? 'Retry Microphone' : 'Allow & Test Microphone'}</span>
@@ -1976,6 +1979,11 @@ export default function CandidateInterviewRoom() {
                     • Detection logs when candidate stops sharing.<br />
                     • Screen capture runs continuously until interview completion.
                   </p>
+                  {!supportsDisplayMedia && (
+                    <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-[11px] text-amber-200 leading-relaxed">
+                      Mobile browser notice: This device/browser does not support OS-wide <b>Entire Screen</b> sharing (e.g., iOS Safari / mobile WebKit). Please complete proctored AI interviews on a desktop Chrome or Edge browser.
+                    </div>
+                  )}
                   {screenError && (
                     <div className="p-2 rounded-xl bg-rose-500/10 border border-rose-500/20 text-[11px] text-rose-300">
                       {screenError}
@@ -1985,7 +1993,7 @@ export default function CandidateInterviewRoom() {
                     type="button"
                     onClick={handleVerifyScreenShare}
                     disabled={checkingScreen}
-                    className="w-full py-2 bg-slate-800 hover:bg-slate-700 text-white rounded-xl text-xs font-bold border border-slate-700 flex items-center justify-center gap-2 transition-colors disabled:opacity-50"
+                    className="w-full min-h-[44px] py-2 bg-slate-800 hover:bg-slate-700 text-white rounded-xl text-xs font-bold border border-slate-700 flex items-center justify-center gap-2 transition-colors disabled:opacity-50"
                   >
                     {checkingScreen ? <Loader2 className="w-3.5 h-3.5 animate-spin text-indigo-400" /> : <Monitor className="w-3.5 h-3.5 text-indigo-400" />}
                     <span>{checkingScreen ? 'Awaiting Screen Choice...' : screenVerified ? 'Re-select Screen Share' : screenError ? 'Retry Screen Sharing' : 'Select Entire Screen to Share'}</span>
@@ -2068,7 +2076,7 @@ export default function CandidateInterviewRoom() {
               type="button"
               onClick={handleEnterSecureInterview}
               disabled={!allChecksPassed}
-              className={`w-full py-4 font-bold rounded-2xl text-sm transition-all flex items-center justify-center gap-2 shadow-xl ${
+              className={`w-full min-h-[48px] py-3.5 px-4 font-bold rounded-2xl text-sm transition-all flex items-center justify-center gap-2 shadow-xl ${
                 allChecksPassed
                   ? 'bg-brand-600 hover:bg-brand-500 text-white shadow-brand-500/25 cursor-pointer'
                   : 'bg-slate-800 text-slate-500 border border-slate-800 cursor-not-allowed'
@@ -2091,23 +2099,23 @@ export default function CandidateInterviewRoom() {
   // VIEW 2: ACTIVE FULL-SCREEN EXAMINATION ROOM
   // =========================================================================
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col justify-between select-none">
+    <div className="min-h-dvh-screen bg-slate-950 text-slate-100 flex flex-col justify-between select-none">
       {/* 1. PROFESSIONAL SECURE EXAMINATION HEADER */}
-      <header className="h-16 px-6 sm:px-10 bg-slate-900/90 border-b border-slate-800/80 backdrop-blur flex items-center justify-between sticky top-0 z-30">
-        <div className="flex items-center gap-3">
-          <div className="w-8 h-8 rounded-xl bg-brand-600 text-white flex items-center justify-center shadow-md">
+      <header className="min-h-16 py-2 px-4 sm:px-10 bg-slate-900/90 border-b border-slate-800/80 backdrop-blur flex flex-wrap items-center justify-between gap-2 sticky top-0 z-30 safe-top">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <div className="w-8 h-8 rounded-xl bg-brand-600 text-white flex items-center justify-center shadow-md shrink-0">
             <Lock className="w-4 h-4" />
           </div>
-          <div>
-            <h1 className="text-sm font-bold text-white tracking-wide">
+          <div className="min-w-0">
+            <h1 className="text-sm font-bold text-white tracking-wide truncate">
               End<span className="text-brand-400">-to-End</span> AI Mock Interview Room
             </h1>
-            <p className="text-[10px] text-slate-400 font-medium">End-to-End Platform • Session ID: {sessionId.slice(0, 8)}...</p>
+            <p className="text-[10px] text-slate-400 font-medium truncate">End-to-End Platform • Session ID: {sessionId.slice(0, 8)}...</p>
           </div>
         </div>
 
         {/* Live Status Indicators */}
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2 sm:gap-3">
           {/* Active Screen Share & REC Badges */}
           <div className="hidden sm:flex items-center gap-2 px-3 py-1 rounded-xl bg-slate-800/80 border border-slate-700/60 text-[11px] font-semibold text-slate-300">
             <div className="w-2 h-2 rounded-full bg-rose-500 animate-ping" />
@@ -2177,7 +2185,7 @@ export default function CandidateInterviewRoom() {
       )}
 
       {/* 2. MAIN INTERVIEW EXAMINATION WORKSPACE */}
-      <main className="flex-1 max-w-4xl w-full mx-auto p-6 sm:p-8 flex flex-col justify-center space-y-6">
+      <main className="flex-1 max-w-4xl w-full mx-auto p-4 sm:p-8 pb-28 sm:pb-8 flex flex-col justify-center space-y-5 sm:space-y-6">
         {/* Terminal Notice if Terminated */}
         {isTerminated ? (
           <div className="p-8 rounded-3xl bg-rose-950/40 border border-rose-800/60 text-center space-y-4">
@@ -2202,14 +2210,14 @@ export default function CandidateInterviewRoom() {
           <>
             {/* AI Question Card */}
             <div className="p-6 sm:p-8 rounded-3xl bg-gradient-to-r from-brand-950 via-slate-900 to-indigo-950 border border-slate-800 text-white shadow-2xl relative overflow-hidden">
-              <div className="flex items-center justify-between mb-4">
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
                 <span className="text-xs font-bold uppercase tracking-wider text-brand-400 bg-brand-500/10 px-3 py-1 rounded-full border border-brand-500/20">
                   {currentQuestion?.category || 'Technical'} Competency Dimension
                 </span>
                 <button
                   type="button"
                   onClick={() => speakText(currentQuestion?.question_text || '')}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-colors border ${
+                  className={`min-h-[40px] px-3 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-colors border ${
                     isSpeaking
                       ? 'bg-brand-500 text-white border-brand-400'
                       : 'bg-slate-800/80 hover:bg-slate-700 border-slate-700 text-slate-300'
@@ -2244,8 +2252,8 @@ export default function CandidateInterviewRoom() {
                 </div>
               )}
 
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <label className="text-xs font-bold text-slate-300 uppercase tracking-wider">Your Technical Response</label>
                   <span className="text-[10px] font-semibold text-brand-400 bg-brand-500/10 px-2 py-0.5 rounded-full border border-brand-500/20">
                     Faster-Whisper STT
@@ -2256,7 +2264,7 @@ export default function CandidateInterviewRoom() {
                   type="button"
                   onClick={toggleListening}
                   disabled={isTranscribing || isTerminated}
-                  className={`px-3.5 py-1.5 rounded-xl text-xs font-bold flex items-center gap-2 transition-all ${
+                  className={`min-h-[44px] px-3.5 py-1.5 rounded-xl text-xs font-bold flex items-center gap-2 transition-all ${
                     isListening
                       ? 'bg-rose-600 text-white animate-pulse shadow-lg shadow-rose-600/30'
                       : isTranscribing
@@ -2292,7 +2300,7 @@ export default function CandidateInterviewRoom() {
                 className="w-full bg-slate-950 border border-slate-800 rounded-2xl p-4 text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:border-brand-500 transition-colors"
               />
 
-              <div className="flex items-center justify-between pt-2">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2">
                 <span className="text-xs text-slate-500">
                   {answerText.split(/\s+/).filter(Boolean).length} words recorded
                 </span>
@@ -2300,7 +2308,7 @@ export default function CandidateInterviewRoom() {
                   type="button"
                   onClick={handleSubmitAnswer}
                   disabled={submitting || !answerText.trim() || isTerminated}
-                  className="px-6 py-2.5 bg-brand-600 hover:bg-brand-500 text-white rounded-xl text-xs font-bold shadow-lg shadow-brand-500/25 transition-all flex items-center gap-2 disabled:opacity-40"
+                  className="w-full sm:w-auto min-h-[44px] px-6 py-2.5 bg-brand-600 hover:bg-brand-500 text-white rounded-xl text-xs font-bold shadow-lg shadow-brand-500/25 transition-all flex items-center justify-center gap-2 disabled:opacity-40"
                 >
                   {submitting ? (
                     <>
@@ -2321,9 +2329,9 @@ export default function CandidateInterviewRoom() {
       </main>
 
       {/* 3. EXAMINATION PROCTORING FOOTER */}
-      <footer className="h-14 px-6 sm:px-10 bg-slate-900/90 border-t border-slate-800 flex items-center justify-between text-xs text-slate-400">
+      <footer className="min-h-14 py-2.5 px-4 sm:px-10 bg-slate-900/90 border-t border-slate-800 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-400 safe-bottom">
         <div className="flex items-center gap-2">
-          <div className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></div>
+          <div className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shrink-0"></div>
           <span className="font-medium">Continuous Security & Screen Monitoring Active</span>
         </div>
 
@@ -2337,7 +2345,7 @@ export default function CandidateInterviewRoom() {
       {/* =====================================================================
           FLOATING PICTURE-IN-PICTURE (PiP) WEBCAM PREVIEW
       ====================================================================== */}
-      <div className="fixed bottom-20 right-6 z-40 w-44 sm:w-52 aspect-video bg-black rounded-2xl overflow-hidden border-2 border-brand-500/80 shadow-2xl">
+      <div className="fixed bottom-16 right-3 sm:bottom-20 sm:right-6 z-40 w-28 sm:w-48 md:w-52 aspect-video bg-black rounded-xl sm:rounded-2xl overflow-hidden border-2 border-brand-500/80 shadow-2xl">
         <video
           ref={activeWebcamVideoRef}
           autoPlay
@@ -2494,7 +2502,7 @@ export default function CandidateInterviewRoom() {
               type="button"
               onClick={handleManualCheckCamera}
               disabled={checkingProctoringCamera}
-              className="w-full py-3 bg-brand-600 hover:bg-brand-500 disabled:opacity-50 text-white font-bold rounded-xl text-xs shadow-lg shadow-brand-500/25 transition-all flex items-center justify-center gap-2"
+              className="w-full min-h-[44px] py-3 bg-brand-600 hover:bg-brand-500 disabled:opacity-50 text-white font-bold rounded-xl text-xs shadow-lg shadow-brand-500/25 transition-all flex items-center justify-center gap-2"
             >
               {checkingProctoringCamera ? (
                 <>
@@ -2555,7 +2563,7 @@ export default function CandidateInterviewRoom() {
               <button
                 type="button"
                 onClick={handleReturnToInterview}
-                className="w-full py-3 bg-brand-600 hover:bg-brand-500 text-white font-bold rounded-xl text-xs shadow-lg shadow-brand-500/25 transition-all flex items-center justify-center gap-2"
+                className="w-full min-h-[44px] py-3 bg-brand-600 hover:bg-brand-500 text-white font-bold rounded-xl text-xs shadow-lg shadow-brand-500/25 transition-all flex items-center justify-center gap-2"
               >
                 <Maximize2 className="w-4 h-4" />
                 <span>Return to Full-Screen Interview</span>
@@ -2564,7 +2572,7 @@ export default function CandidateInterviewRoom() {
               <button
                 type="button"
                 onClick={() => navigate('/candidate/applications')}
-                className="w-full py-3 bg-slate-800 hover:bg-slate-700 text-white font-bold rounded-xl text-xs border border-slate-700 transition-all"
+                className="w-full min-h-[44px] py-3 bg-slate-800 hover:bg-slate-700 text-white font-bold rounded-xl text-xs border border-slate-700 transition-all"
               >
                 Go to My Applications
               </button>

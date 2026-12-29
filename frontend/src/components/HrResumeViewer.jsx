@@ -265,8 +265,8 @@ export default function HrResumeViewer({
       <div
         className={`bg-slate-900 border border-slate-800 shadow-2xl flex flex-col transition-all duration-200 overflow-hidden ${
           isFullscreen
-            ? 'fixed inset-0 w-screen h-screen rounded-none z-50'
-            : 'w-full max-w-6xl h-[92vh] rounded-3xl'
+            ? 'fixed inset-0 w-screen h-[100dvh] rounded-none z-50 safe-top safe-bottom'
+            : 'w-full max-w-6xl h-[92dvh] rounded-3xl'
         }`}
       >
         {/* ========================================================================= */}
@@ -317,14 +317,14 @@ export default function HrResumeViewer({
           <div className="flex items-center gap-2 ml-auto">
             <button
               onClick={() => setIsFullscreen(!isFullscreen)}
-              className="p-2 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800/80 transition-colors border border-transparent hover:border-slate-700"
+              className="min-h-[40px] min-w-[40px] p-2 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800/80 transition-colors border border-transparent hover:border-slate-700 flex items-center justify-center"
               title={isFullscreen ? "Exit Fullscreen" : "Fullscreen View"}
             >
               {isFullscreen ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
             </button>
             <button
               onClick={onClose}
-              className="p-2 rounded-xl text-slate-400 hover:text-white hover:bg-rose-500/20 hover:border-rose-500/30 transition-colors border border-transparent"
+              className="min-h-[40px] min-w-[40px] p-2 rounded-xl text-slate-400 hover:text-white hover:bg-rose-500/20 hover:border-rose-500/30 transition-colors border border-transparent flex items-center justify-center"
               title="Close Viewer (Esc)"
             >
               <X className="w-4 h-4" />

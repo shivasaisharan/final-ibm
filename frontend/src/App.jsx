@@ -2,7 +2,9 @@ import React, { useEffect, Suspense, lazy } from 'react';
 import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { AuthProvider } from './context/AuthContext';
 import { NotificationProvider } from './context/NotificationContext';
+import { PwaProvider } from './context/PwaContext';
 import ErrorBoundary from './components/ErrorBoundary';
+import PwaManager from './components/PwaManager';
 
 // Route-level code splitting for lean initial bundle size
 const LandingPage = lazy(() => import('./pages/public/LandingPage'));
@@ -106,11 +108,13 @@ function DocumentTitleSync() {
 export default function App() {
   return (
     <ErrorBoundary>
-      <AuthProvider>
-        <NotificationProvider>
-          <DocumentTitleSync />
-          <Suspense fallback={<RouteLoader />}>
-          <Routes>
+      <PwaProvider>
+        <AuthProvider>
+          <NotificationProvider>
+            <DocumentTitleSync />
+            <PwaManager />
+            <Suspense fallback={<RouteLoader />}>
+            <Routes>
           {/* Public Marketing Website */}
           <Route path="/" element={<LandingPage />} />
           <Route path="/features" element={<FeaturesPage />} />
@@ -166,6 +170,7 @@ export default function App() {
         </Suspense>
       </NotificationProvider>
     </AuthProvider>
+    </PwaProvider>
   </ErrorBoundary>
   );
 }

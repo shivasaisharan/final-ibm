@@ -128,8 +128,8 @@ export default function CandidateApplications() {
                 </div>
 
                 {/* Match Metrics & Actions */}
-                <div className="p-4 rounded-xl bg-slate-50 flex flex-col sm:flex-row items-center justify-between gap-4">
-                  <div className="flex items-center gap-6 text-xs">
+                <div className="p-4 rounded-xl bg-slate-50 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                  <div className="grid grid-cols-2 sm:flex sm:items-center gap-4 sm:gap-6 text-xs w-full sm:w-auto">
                     <div>
                       <span className="text-slate-400 block">Resume Match</span>
                       <span className="font-bold text-slate-800">{app.resume_match_score}%</span>
@@ -150,11 +150,11 @@ export default function CandidateApplications() {
                     </div>
                   </div>
 
-                  <div>
+                  <div className="w-full sm:w-auto">
                     {app.status === 'submitted' || app.status === 'interview_pending' ? (
                       <Link
                         to="/candidate/interviews"
-                        className="px-4 py-2 bg-brand-600 text-white rounded-lg text-xs font-bold hover:bg-brand-700 shadow-sm flex items-center gap-1.5"
+                        className="w-full sm:w-auto min-h-[44px] px-4 py-2 bg-brand-600 text-white rounded-lg text-xs font-bold hover:bg-brand-700 shadow-sm flex items-center justify-center gap-1.5"
                       >
                         <Bot className="w-4 h-4" />
                         Take AI Interview
@@ -162,7 +162,7 @@ export default function CandidateApplications() {
                     ) : (
                       <Link
                         to="/candidate/interviews"
-                        className="px-4 py-2 bg-slate-200 text-slate-800 rounded-lg text-xs font-bold hover:bg-slate-300 flex items-center gap-1.5"
+                        className="w-full sm:w-auto min-h-[44px] px-4 py-2 bg-slate-200 text-slate-800 rounded-lg text-xs font-bold hover:bg-slate-300 flex items-center justify-center gap-1.5"
                       >
                         View AI Interview Status
                       </Link>

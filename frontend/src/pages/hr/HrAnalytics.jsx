@@ -971,7 +971,7 @@ export default function HrAnalytics() {
               <button
                 onClick={() => setPage((p) => Math.max(p - 1, 1))}
                 disabled={page === 1}
-                className="p-1.5 rounded-lg border border-slate-800 text-slate-400 hover:bg-slate-800 hover:text-white disabled:opacity-40 disabled:hover:bg-transparent"
+                className="min-w-[36px] min-h-[36px] sm:min-w-0 sm:min-h-0 p-1.5 rounded-lg border border-slate-800 text-slate-400 hover:bg-slate-800 hover:text-white disabled:opacity-40 disabled:hover:bg-transparent flex items-center justify-center"
                 title="Previous page"
               >
                 <ChevronLeft className="w-4 h-4" />
@@ -988,7 +988,7 @@ export default function HrAnalytics() {
                       )}
                       <button
                         onClick={() => setPage(p)}
-                        className={`min-w-[28px] h-7 text-xs rounded-lg font-semibold transition-colors ${
+                        className={`min-w-[36px] min-h-[36px] sm:min-w-[28px] sm:h-7 sm:min-h-0 text-xs rounded-lg font-semibold transition-colors ${
                           page === p
                             ? 'bg-indigo-600 text-white'
                             : 'border border-slate-800 text-slate-400 hover:bg-slate-800 hover:text-white'
@@ -1003,7 +1003,7 @@ export default function HrAnalytics() {
               <button
                 onClick={() => setPage((p) => Math.min(p + 1, totalPages))}
                 disabled={page === totalPages}
-                className="p-1.5 rounded-lg border border-slate-800 text-slate-400 hover:bg-slate-800 hover:text-white disabled:opacity-40 disabled:hover:bg-transparent"
+                className="min-w-[36px] min-h-[36px] sm:min-w-0 sm:min-h-0 p-1.5 rounded-lg border border-slate-800 text-slate-400 hover:bg-slate-800 hover:text-white disabled:opacity-40 disabled:hover:bg-transparent flex items-center justify-center"
                 title="Next page"
               >
                 <ChevronRight className="w-4 h-4" />

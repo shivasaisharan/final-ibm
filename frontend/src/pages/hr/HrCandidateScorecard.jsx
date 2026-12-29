@@ -130,10 +130,10 @@ export default function HrCandidateScorecard() {
   return (
     <div className="max-w-5xl mx-auto space-y-8 pb-16">
       {/* Top Back Action */}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <button
           onClick={() => navigate(-1)}
-          className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-400 hover:text-white transition-colors"
+          className="min-h-[44px] inline-flex items-center gap-1.5 text-xs font-semibold text-slate-400 hover:text-white transition-colors"
         >
           <ArrowLeft className="w-3.5 h-3.5" /> Back to Applicant Pool
         </button>
@@ -177,7 +177,7 @@ export default function HrCandidateScorecard() {
         </div>
 
         {/* Dual Scores Display: Interview Score VS Overall Fit Score */}
-        <div className="flex items-center gap-6 bg-slate-900/90 border border-slate-800 p-4 rounded-2xl shrink-0">
+        <div className="w-full md:w-auto flex items-center justify-around sm:justify-start gap-4 sm:gap-6 bg-slate-900/90 border border-slate-800 p-4 rounded-2xl shrink-0">
           <div className="text-center pr-4 border-r border-slate-800">
             <span className="text-3xl font-black text-white">
               {scores.interview_score !== null ? `${scores.interview_score}%` : 'N/A'}
@@ -576,7 +576,7 @@ export default function HrCandidateScorecard() {
 
           <button
             onClick={() => setDecisionModalOpen(true)}
-            className="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs shadow-lg transition-all flex items-center gap-2 shrink-0"
+            className="w-full sm:w-auto min-h-[44px] px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs shadow-lg transition-all flex items-center justify-center gap-2 shrink-0"
           >
             <CheckSquare className="w-4 h-4" />
             {hiring_decision ? 'Update Hiring Decision' : 'Submit Hiring Decision'}

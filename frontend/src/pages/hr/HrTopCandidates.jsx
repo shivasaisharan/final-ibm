@@ -207,22 +207,22 @@ export default function HrTopCandidates() {
                 </div>
 
                 {/* Score Breakdown Gauges */}
-                <div className="flex items-center gap-6 sm:gap-8 text-center bg-slate-900/80 px-6 py-3 rounded-2xl border border-slate-800">
+                <div className="grid grid-cols-2 sm:flex sm:items-center gap-4 sm:gap-6 text-center bg-slate-900/80 px-4 sm:px-6 py-3 rounded-2xl border border-slate-800 w-full md:w-auto">
                   <div>
                     <span className="text-lg font-bold text-slate-200">{cand.resume_match_score}%</span>
                     <span className="text-[10px] text-slate-500 block font-medium">Resume (40%)</span>
                   </div>
-                  <div className="h-8 w-px bg-slate-800"></div>
+                  <div className="hidden sm:block h-8 w-px bg-slate-800"></div>
                   <div>
                     <span className="text-lg font-bold text-slate-200">{cand.interview_score !== null ? `${cand.interview_score}%` : 'Pending'}</span>
                     <span className="text-[10px] text-slate-500 block font-medium">Interview (40%)</span>
                   </div>
-                  <div className="h-8 w-px bg-slate-800"></div>
+                  <div className="hidden sm:block h-8 w-px bg-slate-800"></div>
                   <div>
                     <span className="text-lg font-bold text-slate-200">{cand.required_skills_score}%</span>
                     <span className="text-[10px] text-slate-500 block font-medium">Skills (20%)</span>
                   </div>
-                  <div className="h-8 w-px bg-slate-800"></div>
+                  <div className="hidden sm:block h-8 w-px bg-slate-800"></div>
                   <div>
                     <span className="text-2xl font-black text-emerald-400">{cand.overall_score}%</span>
                     <span className="text-[10px] text-emerald-300 block font-bold uppercase tracking-wider">Overall Fit</span>
@@ -263,14 +263,14 @@ export default function HrTopCandidates() {
                   {cand.assessment_limitations}
                 </span>
 
-                <div className="flex items-center gap-3">
+                <div className="flex flex-wrap items-center gap-2.5 sm:gap-3">
                   {/* VIEW RESUME BUTTON */}
                   {cand.has_resume ? (
                     <button
                       type="button"
                       onClick={() => setResumeCand(cand)}
                       title={`View ${cand.candidate_name}'s original resume`}
-                      className="px-4 py-2 bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-200 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 active:scale-95 shadow-sm"
+                      className="min-h-[44px] px-4 py-2 bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-200 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 active:scale-95 shadow-sm"
                     >
                       <FileText className="w-3.5 h-3.5 text-purple-400" />
                       View Resume
@@ -280,7 +280,7 @@ export default function HrTopCandidates() {
                       type="button"
                       disabled
                       title="Resume Not Available: Candidate has not uploaded a resume"
-                      className="px-4 py-2 bg-slate-950/60 border border-slate-800/50 text-slate-600 rounded-xl text-xs font-medium flex items-center gap-1.5 cursor-not-allowed opacity-60"
+                      className="min-h-[44px] px-4 py-2 bg-slate-950/60 border border-slate-800/50 text-slate-600 rounded-xl text-xs font-medium flex items-center gap-1.5 cursor-not-allowed opacity-60"
                     >
                       <FileText className="w-3.5 h-3.5 text-slate-600" />
                       Resume Not Available
@@ -289,7 +289,7 @@ export default function HrTopCandidates() {
 
                   <Link
                     to={`/hr/applications/${cand.application_id}/scorecard`}
-                    className="px-4 py-2 bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-200 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5"
+                    className="min-h-[44px] px-4 py-2 bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-200 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5"
                   >
                     <Eye className="w-3.5 h-3.5 text-indigo-400" />
                     View Full Scorecard
