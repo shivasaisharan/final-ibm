@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Sparkles, ArrowRight, Lock, Mail, AlertCircle } from 'lucide-react';
 import { useAuth } from '../../hooks/useAuth';
+import { getApiErrorMessage } from '../../services/api';
 
 export default function CandidateLogin() {
   const [email, setEmail] = useState('');
@@ -19,7 +20,7 @@ export default function CandidateLogin() {
       await loginCandidate(email.trim(), password);
       navigate('/candidate/dashboard');
     } catch (err) {
-      setError(err.response?.data?.detail || err.message || 'Authentication failed. Please check your credentials.');
+      setError(getApiErrorMessage(err, 'Authentication failed. Please check your credentials.'));
     } finally {
       setLoading(false);
     }

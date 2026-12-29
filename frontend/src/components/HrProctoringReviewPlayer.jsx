@@ -7,7 +7,7 @@ import {
   Smartphone, Users, UserX, EyeOff, Rewind, FastForward,
   Image as ImageIcon, Check, Tag
 } from 'lucide-react';
-import api from '../services/api';
+import api, { resolveApiUrl } from '../services/api';
 
 export default function HrProctoringReviewPlayer({ sessionId, candidateName }) {
   const videoRef = useRef(null);
@@ -554,7 +554,7 @@ export default function HrProctoringReviewPlayer({ sessionId, candidateName }) {
               <>
                 <video
                   ref={videoRef}
-                  src={activeRecording.playback_url || `/api/v1/interviews/${sessionId}/recordings/${activeRecording.id}/stream`}
+                  src={resolveApiUrl(activeRecording.playback_url || `/api/v1/interviews/${sessionId}/recordings/${activeRecording.id}/stream`)}
                   className="w-full aspect-video bg-black object-contain cursor-pointer"
                   onClick={togglePlay}
                   onPlay={() => setIsPlaying(true)}
@@ -670,7 +670,7 @@ export default function HrProctoringReviewPlayer({ sessionId, candidateName }) {
                       </button>
 
                       <a
-                        href={`/api/v1/interviews/${sessionId}/recordings/${activeRecording.id}/download`}
+                        href={resolveApiUrl(`/api/v1/interviews/${sessionId}/recordings/${activeRecording.id}/download`)}
                         download
                         className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300"
                         title="Download Recording File"
@@ -993,7 +993,7 @@ export default function HrProctoringReviewPlayer({ sessionId, candidateName }) {
 
             <div className="relative aspect-video rounded-2xl overflow-hidden bg-black border border-slate-800 flex items-center justify-center">
               <img
-                src={`/api/v1/interviews/${sessionId}/evidence/${selectedEvidenceEvent.evidence_image_path}`}
+                src={resolveApiUrl(`/api/v1/interviews/${sessionId}/evidence/${selectedEvidenceEvent.evidence_image_path}`)}
                 alt="AI Evidence Frame"
                 className="w-full h-full object-contain"
                 onError={(e) => {

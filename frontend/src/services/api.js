@@ -1,7 +1,78 @@
 import axios from 'axios';
 import supabase, { isSupabaseConfigured } from '../lib/supabaseClient';
 
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || import.meta.env.VITE_API_URL || 'http://localhost:8000/api/v1';
+const DEFAULT_LOCAL_API_URL = 'http://localhost:8000/api/v1';
+
+function normalizeApiBaseUrl(rawUrl) {
+  const trimmed = (rawUrl || '').trim().replace(/\/+$/, '');
+  if (!trimmed) return '';
+  if (/\/api\/v1$/i.test(trimmed)) return trimmed;
+  return `${trimmed}/api/v1`;
+}
+
+const rawConfiguredApiUrl = normalizeApiBaseUrl(
+  import.meta.env.VITE_API_BASE_URL || import.meta.env.VITE_API_URL
+);
+
+const isLocalHostRuntime =
+  typeof window !== 'undefined' &&
+  ['localhost', '127.0.0.1', '::1'].includes(window.location.hostname);
+
+const isPointingToLocalhost = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?(\/|$)/i.test(
+  rawConfiguredApiUrl
+);
+
+export const isMissingProductionApiConfig = Boolean(
+  import.meta.env.PROD &&
+  !isLocalHostRuntime &&
+  (!rawConfiguredApiUrl || isPointingToLocalhost)
+);
+
+const API_BASE_URL = rawConfiguredApiUrl || DEFAULT_LOCAL_API_URL;
+export const BACKEND_ORIGIN = API_BASE_URL.replace(/\/api\/v1$/i, '');
+
+if (isMissingProductionApiConfig) {
+  console.error(
+    '[End-to-End Config Error] Missing production backend URL. Set VITE_API_BASE_URL in Vercel -> Project Settings -> Environment Variables (e.g. https://your-backend.onrender.com/api/v1) and redeploy.'
+  );
+}
+
+/**
+ * Resolves a relative backend path (/api/v1/... or /uploads/...) against the configured backend origin.
+ */
+export function resolveApiUrl(path) {
+  if (!path) return '';
+  if (/^https?:\/\//i.test(path)) return path;
+  const cleanPath = path.startsWith('/') ? path : `/${path}`;
+  if (cleanPath.startsWith('/api/v1')) {
+    return `${BACKEND_ORIGIN}${cleanPath}`;
+  }
+  return `${BACKEND_ORIGIN}${cleanPath}`;
+}
+
+/**
+ * Produces actionable error feedback for API / authentication / network failures.
+ */
+export function getApiErrorMessage(err, fallback = 'Request failed. Please try again.') {
+  const detail = err?.response?.data?.detail;
+  if (typeof detail === 'string' && detail.trim()) {
+    return detail;
+  }
+  if (Array.isArray(detail) && detail.length > 0) {
+    const firstMsg = detail.map((item) => item?.msg).filter(Boolean).join('; ');
+    if (firstMsg) return firstMsg;
+  }
+
+  // No HTTP response received -> backend unreachable, missing VITE_API_BASE_URL, or CORS block
+  if (!err?.response) {
+    if (isMissingProductionApiConfig) {
+      return 'Backend API is not configured for this deployed app. Set VITE_API_BASE_URL in Vercel Environment Variables to your live backend URL and redeploy.';
+    }
+    return `Unable to reach the backend server (${BACKEND_ORIGIN}). Please check that the backend is online and allows this domain (CORS).`;
+  }
+
+  return err?.message || fallback;
+}
 
 const api = axios.create({
   baseURL: API_BASE_URL,

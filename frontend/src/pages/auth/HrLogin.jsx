@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Award, ArrowRight, Lock, Mail, AlertCircle } from 'lucide-react';
 import { useAuth } from '../../hooks/useAuth';
+import { getApiErrorMessage } from '../../services/api';
 
 export default function HrLogin() {
   const [email, setEmail] = useState('');
@@ -19,7 +20,7 @@ export default function HrLogin() {
       await loginHR(email.trim(), password);
       navigate('/hr/dashboard');
     } catch (err) {
-      setError(err.response?.data?.detail || err.message || 'Authentication failed. Please verify HR credentials.');
+      setError(getApiErrorMessage(err, 'Authentication failed. Please verify HR credentials.'));
     } finally {
       setLoading(false);
     }

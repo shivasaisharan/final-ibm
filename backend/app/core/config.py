@@ -1,7 +1,9 @@
+import json
 import os
 import secrets
 from pathlib import Path
-from typing import List
+from typing import List, Union
+from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 BASE_DIR = Path(__file__).resolve().parent.parent.parent
@@ -76,16 +78,60 @@ class Settings(BaseSettings):
     GEMINI_API_KEY: str = os.getenv("GEMINI_API_KEY", "")
     GEMINI_MODEL: str = os.getenv("GEMINI_MODEL", "gemini-2.5-flash")
 
-    # CORS
-    BACKEND_CORS_ORIGINS: List[str] = [
+    # CORS (never include wildcard "*" with allow_credentials=True)
+    FRONTEND_URL: str = os.getenv("FRONTEND_URL", "")
+    BACKEND_CORS_ORIGINS: Union[List[str], str] = [
         "http://localhost:5173",
         "http://localhost:3000",
         "http://127.0.0.1:5173",
         "http://127.0.0.1:3000",
-        "*"
     ]
+    BACKEND_CORS_ORIGIN_REGEX: str = os.getenv(
+        "BACKEND_CORS_ORIGIN_REGEX",
+        r"^https://([a-zA-Z0-9-]+\.)*vercel\.app$"
+    )
+
+    @field_validator("BACKEND_CORS_ORIGINS", mode="before")
+    @classmethod
+    def parse_cors_origins(cls, v):
+        if isinstance(v, str):
+            raw = v.strip()
+            if not raw:
+                return []
+            if raw.startswith("["):
+                try:
+                    parsed = json.loads(raw)
+                    if isinstance(parsed, list):
+                        return [str(o).strip().rstrip("/") for o in parsed if str(o).strip() and str(o).strip() != "*"]
+                except Exception:
+                    pass
+            return [o.strip().rstrip("/") for o in raw.split(",") if o.strip() and o.strip() != "*"]
+        if isinstance(v, list):
+            return [str(o).strip().rstrip("/") for o in v if str(o).strip() and str(o).strip() != "*"]
+        return v
+
+    @property
+    def resolved_cors_origins(self) -> List[str]:
+        origins = [
+            "http://localhost:5173",
+            "http://localhost:3000",
+            "http://127.0.0.1:5173",
+            "http://127.0.0.1:3000",
+        ]
+        for origin in self.BACKEND_CORS_ORIGINS:
+            clean = str(origin).strip().rstrip("/")
+            if clean and clean != "*" and clean not in origins:
+                origins.append(clean)
+        if self.FRONTEND_URL:
+            for extra in self.FRONTEND_URL.split(","):
+                clean = extra.strip().rstrip("/")
+                if clean and clean != "*" and clean not in origins:
+                    origins.append(clean)
+        return origins
 
     def model_post_init(self, __context) -> None:
+        if self.DATABASE_URL.startswith("postgres://"):
+            self.DATABASE_URL = self.DATABASE_URL.replace("postgres://", "postgresql://", 1)
         self.SECRET_KEY = _resolve_runtime_secret(self.ENVIRONMENT, self.SECRET_KEY)
         if self.is_production and not self.is_supabase_enabled:
             print("[Config Notice] Production running without Supabase credentials configured.")

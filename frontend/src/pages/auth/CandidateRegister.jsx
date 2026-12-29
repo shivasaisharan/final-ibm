@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Sparkles, ArrowRight, Lock, Mail, User, Phone, AlertCircle } from 'lucide-react';
 import { useAuth } from '../../hooks/useAuth';
+import { getApiErrorMessage } from '../../services/api';
 
 export default function CandidateRegister() {
   const [formData, setFormData] = useState({
@@ -23,7 +24,7 @@ export default function CandidateRegister() {
       await registerCandidate(formData);
       navigate('/candidate/dashboard');
     } catch (err) {
-      setError(err.response?.data?.detail || 'Registration failed.');
+      setError(getApiErrorMessage(err, 'Registration failed. Please verify your details and try again.'));
     } finally {
       setLoading(false);
     }

@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Award, ArrowRight, Lock, Mail, User, Building2, AlertCircle, ShieldCheck } from 'lucide-react';
 import { useAuth } from '../../hooks/useAuth';
-import api from '../../services/api';
+import api, { getApiErrorMessage } from '../../services/api';
 
 export default function HrRegister() {
   const [searchParams] = useSearchParams();
@@ -74,7 +74,7 @@ export default function HrRegister() {
       }
       navigate('/hr/dashboard');
     } catch (err) {
-      setError(err.response?.data?.detail || 'Organization registration failed.');
+      setError(getApiErrorMessage(err, 'Organization registration failed. Please try again.'));
     } finally {
       setLoading(false);
     }
