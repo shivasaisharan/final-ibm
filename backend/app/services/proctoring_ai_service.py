@@ -14,17 +14,34 @@ from app.services.supabase_service import SupabaseStorageService
 
 # Global model cache to avoid re-instantiation overhead
 _yolo_model = None
+_haar_face_cascade = None
+
 
 def get_yolo_model():
     global _yolo_model
     if _yolo_model is None:
-        from ultralytics import YOLO
         try:
+            from ultralytics import YOLO
             _yolo_model = YOLO("yolov8n.pt")
         except Exception as e:
             print(f"[Proctoring AI Warning] Failed to load YOLOv8n model: {e}")
             _yolo_model = None
     return _yolo_model
+
+
+def _get_haar_face_cascade():
+    """Lightweight OpenCV Haar cascade fallback when ultralytics/PyTorch is absent."""
+    global _haar_face_cascade
+    if _haar_face_cascade is None:
+        try:
+            cascade_path = os.path.join(cv2.data.haarcascades, "haarcascade_frontalface_default.xml")
+            if os.path.exists(cascade_path):
+                loaded = cv2.CascadeClassifier(cascade_path)
+                if not loaded.empty():
+                    _haar_face_cascade = loaded
+        except Exception as e:
+            print(f"[Proctoring AI Warning] Failed to load Haar cascade: {e}")
+    return _haar_face_cascade
 
 
 def verify_camera_frame_data(image_bytes: bytes) -> Dict[str, Any]:
@@ -122,43 +139,54 @@ def verify_camera_frame_data(image_bytes: bytes) -> Dict[str, Any]:
                 "error": "Camera is covered by paper, tape, or an opaque flat object."
             }
 
-        # 3. Person & Face Detection via YOLOv8n (no permissive variance-only background fallback)
+        # 3. Person & Face Detection via YOLOv8n (with OpenCV Haar fallback if ultralytics is absent)
         model = get_yolo_model()
-        if model is None:
-            return {
-                "valid": False,
-                "has_face": False,
-                "is_black": False,
-                "is_frozen": False,
-                "brightness": round(brightness, 2),
-                "confidence": 0.0,
-                "face_count": 0,
-                "is_obstructed": False,
-                "obstruction_type": None,
-                "classification": "technical_issue",
-                "std_dev": round(std_dev, 2),
-                "alert_message": "Vision Model Unavailable – Unable to verify candidate camera feed automatically.",
-                "event_type": "technical_issue",
-                "severity": "low",
-                "error": "Proctoring vision model is unavailable."
-            }
-
-        results = model(img, verbose=False)
-        boxes = results[0].boxes
         person_count = 0
         peak_confidence = 0.0
         borderline_confidence = 0.0
 
-        for box in boxes:
-            cls_id = int(box.cls[0])
-            conf = float(box.conf[0])
-            # Class 0 in COCO is 'person'
-            if cls_id == 0:
-                if conf >= 0.42:
-                    person_count += 1
-                    peak_confidence = max(peak_confidence, conf)
-                elif conf >= 0.25:
-                    borderline_confidence = max(borderline_confidence, conf)
+        if model is not None:
+            results = model(img, verbose=False)
+            boxes = results[0].boxes
+
+            for box in boxes:
+                cls_id = int(box.cls[0])
+                conf = float(box.conf[0])
+                # Class 0 in COCO is 'person'
+                if cls_id == 0:
+                    if conf >= 0.42:
+                        person_count += 1
+                        peak_confidence = max(peak_confidence, conf)
+                    elif conf >= 0.25:
+                        borderline_confidence = max(borderline_confidence, conf)
+        else:
+            cascade = _get_haar_face_cascade()
+            if cascade is None:
+                return {
+                    "valid": False,
+                    "has_face": False,
+                    "is_black": False,
+                    "is_frozen": False,
+                    "brightness": round(brightness, 2),
+                    "confidence": 0.0,
+                    "face_count": 0,
+                    "is_obstructed": False,
+                    "obstruction_type": None,
+                    "classification": "technical_issue",
+                    "std_dev": round(std_dev, 2),
+                    "alert_message": "Vision Model Unavailable – Unable to verify candidate camera feed automatically.",
+                    "event_type": "technical_issue",
+                    "severity": "low",
+                    "error": "Proctoring vision model is unavailable."
+                }
+            faces = cascade.detectMultiScale(
+                gray,
+                scaleFactor=1.15,
+                minNeighbors=6,
+                minSize=(50, 50),
+            )
+            person_count = int(len(faces)) if faces is not None else 0
+            peak_confidence = 0.78 if person_count > 0 else 0.0
 
         # 4. Multiple Faces / Persons Detection
         if person_count > 1:
